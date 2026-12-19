@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val keystoreFilePath: String? = System.getenv("KEYSTORE_FILE")
+val hasReleaseSigning: Boolean = !keystoreFilePath.isNullOrBlank() && file(keystoreFilePath).exists()
+
 android {
     namespace = "com.teletodrive.app"
     compileSdk = 35
@@ -14,6 +17,21 @@ android {
         versionCode = 1
         versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Allow overriding the default TeleToDrive backend URL at build time via -PserverUrl=https://...
+        val serverUrlProp = (project.findProperty("serverUrl") as String?)?.trim().orEmpty()
+        buildConfigField("String", "BUILD_SERVER_URL", "\"${serverUrlProp.replace("\"", "\\\"")}\"")
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(keystoreFilePath!!)
+                storePassword = System.getenv("KEYSTORE_PASSWORD").orEmpty()
+                keyAlias = System.getenv("KEY_ALIAS").orEmpty()
+                keyPassword = System.getenv("KEY_PASSWORD").orEmpty()
+            }
+        }
     }
 
     buildTypes {
@@ -24,9 +42,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
         debug {
-            applicationIdSuffix = ""
             isDebuggable = true
         }
     }
@@ -43,6 +63,12 @@ android {
     buildFeatures {
         viewBinding = false
         buildConfig = true
+    }
+
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
     }
 }
 

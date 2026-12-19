@@ -60,11 +60,11 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Tele2Drive",
-      "artifactName": "Tele2Drive-${version}-setup.${ext}"
+      "shortcutName": "TeleToDrive",
+      "artifactName": "TeleToDrive-${version}-setup.${ext}"
     },
     "portable": {
-      "artifactName": "Tele2Drive-${version}-portable.${ext}"
+      "artifactName": "TeleToDrive-${version}-portable.${ext}"
     }
   },
   "dependencies": {

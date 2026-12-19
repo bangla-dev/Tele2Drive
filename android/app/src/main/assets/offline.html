@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TeleToDrive — Offline</title>
+<style>
+  :root {
+    --bg: #0b111a;
+    --surface: #121c29;
+    --border: rgba(148, 179, 212, 0.16);
+    --text: #eef4fb;
+    --muted: #8ea3ba;
+    --accent: #2aabee;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    min-height: 100dvh;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .card {
+    width: 100%;
+    max-width: 380px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 28px 22px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    align-items: center;
+  }
+  img { width: 68px; height: 68px; border-radius: 16px; }
+  h1 { margin: 0; font-size: 1.3rem; letter-spacing: -0.02em; }
+  p { margin: 0; font-size: 0.92rem; color: var(--muted); line-height: 1.5; }
+  .btns { width: 100%; display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+  button, a {
+    width: 100%;
+    min-height: 46px;
+    border-radius: 12px;
+    font: 600 0.92rem system-ui, sans-serif;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+    cursor: pointer;
+    border: 1px solid transparent;
+  }
+  .prim { background: var(--accent); color: #06131f; }
+  .sec { background: #182536; color: var(--text); border-color: var(--border); }
+  .dev {
+    background: transparent;
+    color: var(--accent);
+    min-height: 36px;
+    font-size: 0.85rem;
+    margin-top: 4px;
+  }
+</style>
+</head>
+<body>
+  <div class="card">
+    <img src="icon.png" alt="TeleToDrive">
+    <h1>No internet connection</h1>
+    <p>TeleToDrive needs an internet connection to reach your backend server and private Telegram channels.</p>
+    <div class="btns">
+      <button type="button" class="prim" id="btnRetry">Retry connection</button>
+      <button type="button" class="sec" id="btnServer">Server URL settings</button>
+      <a class="dev" id="btnDev" href="https://omor.is-a.dev">Developer · Muhammed Omor</a>
+    </div>
+  </div>
+<script>
+  document.getElementById('btnRetry').addEventListener('click', function () {
+    if (window.TeleToDriveNative && window.TeleToDriveNative.retryConnection) {
+      window.TeleToDriveNative.retryConnection();
+    } else {
+      location.reload();
+    }
+  });
+  document.getElementById('btnServer').addEventListener('click', function () {
+    if (window.TeleToDriveNative && window.TeleToDriveNative.openServerSettings) {
+      window.TeleToDriveNative.openServerSettings();
+    }
+  });
+  document.getElementById('btnDev').addEventListener('click', function (e) {
+    if (window.TeleToDriveNative && window.TeleToDriveNative.openExternal) {
+      e.preventDefault();
+      window.TeleToDriveNative.openExternal('https://omor.is-a.dev');
+    }
+  });
+</script>
+</body>
+</html>

@@ -74,10 +74,11 @@
     }
   }
 
-  // Upload raw file stream with real XHR upload progress events
-  function uploadFile(dirPath, file, onProgress, overwrite = false) {
+  // Direct single-request XHR upload (used for files <= 4 MB)
+  function uploadDirect(dirPath, file, onProgress, overwrite = false, controller = null) {
     return new Promise((resolve) => {
       const xhr = new XMLHttpRequest();
+      if (controller) controller.cancel = () => xhr.abort();
       const qs = new URLSearchParams({
         path: dirPath || '/',
         name: file.name || 'upload.bin',
@@ -93,15 +94,115 @@
         };
       }
       xhr.onload = () => {
-        try {
-          resolve(JSON.parse(xhr.responseText));
-        } catch {
-          resolve({ ok: false, error: `Upload failed (${xhr.status})` });
-        }
+        try { resolve(JSON.parse(xhr.responseText)); }
+        catch { resolve({ ok: false, error: `Upload failed (${xhr.status})` }); }
       };
       xhr.onerror = () => resolve({ ok: false, error: 'Upload failed due to a network error.' });
-      xhr.onabort = () => resolve({ ok: false, error: 'Upload cancelled.' });
+      xhr.onabort = () => resolve({ ok: false, error: 'Upload cancelled.', cancelled: true });
       xhr.send(file);
+    });
+  }
+
+  // Proxy-safe chunked upload for large mobile files (> 4 MB) with automatic retries
+  async function uploadFile(dirPath, file, onProgress, overwrite = false, controller = null) {
+    const CHUNK_THRESHOLD = 4 * 1024 * 1024;
+    if (!file || (file.size || 0) <= CHUNK_THRESHOLD) {
+      return uploadDirect(dirPath, file, onProgress, overwrite, controller);
+    }
+
+    let cancelled = false;
+    let activeXhr = null;
+    let uploadId = null;
+
+    if (controller) {
+      controller.cancel = () => {
+        cancelled = true;
+        if (activeXhr) { try { activeXhr.abort(); } catch {} }
+        if (uploadId) {
+          fetch(`/api/files/upload/${encodeURIComponent(uploadId)}`, {
+            method: 'DELETE',
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'TeleToDrive' },
+          }).catch(() => {});
+        }
+      };
+    }
+
+    const init = await reqJson('/api/files/upload/init', {
+      method: 'POST',
+      body: JSON.stringify({
+        path: dirPath || '/',
+        name: file.name || 'upload.bin',
+        size: file.size,
+        overwrite: !!overwrite,
+      }),
+    });
+    if (!init || !init.ok || !init.data || !init.data.uploadId) {
+      return init || { ok: false, error: 'Could not start upload.' };
+    }
+    uploadId = init.data.uploadId;
+    const chunkSize = init.data.chunkSize || CHUNK_THRESHOLD;
+    let offset = 0;
+
+    const sendChunk = (start, end) => new Promise((resolve) => {
+      const xhr = new XMLHttpRequest();
+      activeXhr = xhr;
+      xhr.open('PUT', `/api/files/upload/chunk?id=${encodeURIComponent(uploadId)}&offset=${start}`, true);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader('X-Requested-With', 'TeleToDrive');
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+      if (xhr.upload && typeof onProgress === 'function') {
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable) onProgress(Math.min(file.size, start + ev.loaded), file.size);
+        };
+      }
+      xhr.onload = () => {
+        activeXhr = null;
+        try { resolve({ status: xhr.status, json: JSON.parse(xhr.responseText) }); }
+        catch { resolve({ status: xhr.status, json: { ok: false, error: `Chunk failed (${xhr.status})` } }); }
+      };
+      xhr.onerror = () => { activeXhr = null; resolve({ status: 0, json: { ok: false, error: 'Network error during upload.' } }); };
+      xhr.onabort = () => { activeXhr = null; resolve({ status: -1, json: { ok: false, error: 'Upload cancelled.', cancelled: true } }); };
+      xhr.send(file.slice(start, end));
+    });
+
+    while (offset < file.size) {
+      if (cancelled) return { ok: false, error: 'Upload cancelled.', cancelled: true };
+      const end = Math.min(file.size, offset + chunkSize);
+      let ok = false;
+      let lastErr = 'Upload failed.';
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (cancelled) return { ok: false, error: 'Upload cancelled.', cancelled: true };
+        const res = await sendChunk(offset, end);
+        if (res.json && res.json.cancelled) return res.json;
+        if (res.json && res.json.ok) {
+          offset = res.json.data ? res.json.data.received : end;
+          if (typeof onProgress === 'function') onProgress(offset, file.size);
+          ok = true;
+          break;
+        }
+        if (res.status === 409 && res.json && Number.isSafeInteger(res.json.expectedOffset)) {
+          offset = res.json.expectedOffset;
+          ok = true;
+          break;
+        }
+        lastErr = (res.json && res.json.error) || lastErr;
+        await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+      }
+      if (!ok) {
+        fetch(`/api/files/upload/${encodeURIComponent(uploadId)}`, {
+          method: 'DELETE',
+          credentials: 'same-origin',
+          headers: { 'X-Requested-With': 'TeleToDrive' },
+        }).catch(() => {});
+        return { ok: false, error: lastErr };
+      }
+    }
+
+    if (cancelled) return { ok: false, error: 'Upload cancelled.', cancelled: true };
+    return reqJson('/api/files/upload/complete', {
+      method: 'POST',
+      body: JSON.stringify({ id: uploadId }),
     });
   }
 

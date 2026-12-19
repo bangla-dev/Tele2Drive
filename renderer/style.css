@@ -1031,6 +1031,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 }
 .sheet-body {
   overflow-y: auto;
+  overscroll-behavior-y: contain;
   display: flex;
   flex-direction: column;
   gap: 10px;

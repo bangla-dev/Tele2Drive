@@ -816,7 +816,17 @@ function renderUploadQueue() {
               },
             }),
           ])
-        : el('span', { class: 'hint mono', text: `${fmtBytes(u.loaded)} / ${fmtBytes(u.total)}` }),
+        : el('div', { class: 'upload-item-row' }, [
+            el('span', { class: 'hint mono', text: `${fmtBytes(u.loaded)} / ${fmtBytes(u.total)}` }),
+            el('button', {
+              type: 'button',
+              class: 'text-link',
+              text: 'Cancel',
+              onclick: () => {
+                if (u.controller && typeof u.controller.cancel === 'function') u.controller.cancel();
+              },
+            }),
+          ]),
     ]));
   }
 }
@@ -826,6 +836,7 @@ async function uploadFiles(fileList) {
   if (!files.length) return;
   const targetDir = currentPath;
   for (const file of files) {
+    const controller = { cancel: null };
     const entry = {
       id: uploadSeq++,
       name: file.name || 'file',
@@ -833,6 +844,7 @@ async function uploadFiles(fileList) {
       total: file.size || 0,
       status: 'uploading',
       error: null,
+      controller,
     };
     uploads.unshift(entry);
     renderUploadQueue();
@@ -840,12 +852,17 @@ async function uploadFiles(fileList) {
       entry.loaded = loaded;
       entry.total = total || entry.total;
       renderUploadQueue();
-    }, false);
+    }, false, controller);
     if (r && r.ok) {
       entry.status = 'done';
       toast(`Uploaded ${entry.name}`);
       renderUploadQueue();
       loadFiles(currentPath);
+    } else if (r && r.cancelled) {
+      const idx = uploads.indexOf(entry);
+      if (idx >= 0) uploads.splice(idx, 1);
+      toast(`Cancelled ${entry.name}`);
+      renderUploadQueue();
     } else {
       entry.status = 'error';
       entry.error = (r && r.error) || 'Upload failed.';

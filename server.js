@@ -296,6 +296,7 @@ function createWorkspace(wsId) {
     saveConfig,
     getStatePayload,
     doMount,
+    uploads: new Map(),
     lastAccess: Date.now(),
     resumed: false,
   };
@@ -471,9 +472,9 @@ app.use((req, res, next) => {
   next();
 });
 
-// Ensure JSON parsing only for non-upload routes (uploads stream raw binary)
+// Ensure JSON parsing only for non-upload routes (uploads & chunks stream raw binary)
 app.use((req, res, next) => {
-  if (req.path === '/api/files/upload') return next();
+  if (req.path === '/api/files/upload' || req.path === '/api/files/upload/chunk') return next();
   express.json({ limit: '2mb' })(req, res, next);
 });
 
@@ -847,6 +848,267 @@ app.post('/api/files/upload', async (req, res) => {
     engine.server._untrack(t);
     engine.log('Upload failed:', targetPath, e.message);
     if (!res.headersSent) res.status(500).json({ ok: false, error: traduz(e) });
+  }
+});
+
+// ---------- Chunked Mobile Upload API (4 MB chunks, proxy-safe & retry-friendly) ----------
+const UPLOAD_CHUNK_MAX = 8 * 1024 * 1024;
+const UPLOAD_TTL_MS = 30 * 60 * 1000;
+
+async function abortUploadSession(ws, session) {
+  if (!session || session.closed) return;
+  session.closed = true;
+  ws.uploads.delete(session.id);
+  try { if (session.envio) session.envio.cancelar(); } catch {}
+  if (session.parts.length) {
+    try { await ws.engine.tg.deleteMessages(session.parts.map((x) => x.msgId), session.ref); } catch {}
+  }
+  try { if (session.t && ws.engine.server) ws.engine.server._untrack(session.t); } catch {}
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const ws of workspaces.values()) {
+    for (const s of [...ws.uploads.values()]) {
+      if (now - s.updatedAt > UPLOAD_TTL_MS) {
+        ws.engine.log(`Cleaning up stale upload: ${s.targetPath}`);
+        abortUploadSession(ws, s).catch(() => {});
+      }
+    }
+  }
+}, 5 * 60 * 1000).unref();
+
+app.post('/api/files/upload/init', async (req, res) => {
+  try {
+    const { ws, fromCookie } = getOrCreateWorkspace(req, res, true);
+    if (!csrfCheck(req, res, fromCookie)) return;
+    ensureLoggedIn(ws);
+    const engine = ws.engine;
+    if (!engine.server) {
+      return res.status(503).json({ ok: false, error: 'Drive server is starting. Please try again in a moment.' });
+    }
+    const dirPath = norm((req.body && req.body.path) || '/');
+    const rawName = String((req.body && req.body.name) || '').trim();
+    const total = Number(req.body && req.body.size);
+    const overwrite = !!(req.body && req.body.overwrite);
+    if (!rawName) return res.status(400).json({ ok: false, error: 'Missing file name.' });
+    if (!Number.isSafeInteger(total) || total <= 0) {
+      return res.status(400).json({ ok: false, error: 'File must have a valid non-zero size.' });
+    }
+    const safeName = nomeSeguro(rawName, 'upload.bin');
+    let parent = engine.index.get(dirPath);
+    if (!parent || parent.type !== 'dir') {
+      try { engine.index.mkdirp(dirPath); parent = engine.index.get(dirPath); } catch { parent = null; }
+    }
+    if (!parent || parent.type !== 'dir') {
+      return res.status(409).json({ ok: false, error: 'Destination folder does not exist.' });
+    }
+    let targetPath = norm(dirPath === '/' ? '/' + safeName : `${dirPath}/${safeName}`);
+    if (!overwrite && engine.index.get(targetPath)) {
+      const ext = path.posix.extname(safeName);
+      const base = safeName.slice(0, safeName.length - ext.length);
+      for (let i = 2; engine.index.get(targetPath); i++) {
+        targetPath = norm(dirPath === '/' ? `/${base} (${i})${ext}` : `${dirPath}/${base} (${i})${ext}`);
+      }
+    }
+    const finalName = baseOf(targetPath);
+    const ref = await engine.pastas.canalPara(targetPath);
+    const cfg = ws.getConfig();
+    const chave = (cfg.cifrar && engine.tg && engine.tg.chave) || null;
+    const id = crypto.randomBytes(16).toString('hex');
+    const session = {
+      id,
+      targetPath,
+      finalName,
+      total,
+      nPartes: Math.max(1, Math.ceil(total / PART_SIZE)),
+      ref,
+      chave,
+      parts: [],
+      envio: null,
+      noEnvio: 0,
+      enviadoAntes: 0,
+      received: 0,
+      busy: false,
+      closed: false,
+      updatedAt: Date.now(),
+      t: engine.server._track('enviando', finalName, total),
+    };
+    ws.uploads.set(id, session);
+    res.json({
+      ok: true,
+      data: {
+        uploadId: id,
+        chunkSize: 4 * 1024 * 1024,
+        targetPath,
+        finalName,
+      },
+    });
+  } catch (e) {
+    res.status(e.status || 500).json({ ok: false, error: traduz(e) });
+  }
+});
+
+app.put('/api/files/upload/chunk', async (req, res) => {
+  const { ws, fromCookie } = getOrCreateWorkspace(req, res, true);
+  if (!csrfCheck(req, res, fromCookie)) return;
+  try {
+    ensureLoggedIn(ws);
+  } catch (e) {
+    return res.status(e.status || 401).json({ ok: false, error: traduz(e) });
+  }
+  const id = String(req.query.id || '');
+  const offset = Number(req.query.offset);
+  if (!/^[0-9a-f]{32}$/.test(id)) {
+    return res.status(400).json({ ok: false, error: 'Invalid upload ID.' });
+  }
+  const session = ws.uploads.get(id);
+  if (!session || session.closed) {
+    return res.status(404).json({ ok: false, error: 'Upload session not found or expired.' });
+  }
+  if (session.busy) {
+    return res.status(409).json({ ok: false, error: 'Previous chunk still processing.', expectedOffset: session.received });
+  }
+  if (!Number.isSafeInteger(offset) || offset !== session.received) {
+    return res.status(409).json({ ok: false, error: 'Chunk offset mismatch.', expectedOffset: session.received });
+  }
+  const cl = Number(req.headers['content-length'] || 0);
+  if (cl > UPLOAD_CHUNK_MAX) {
+    return res.status(413).json({ ok: false, error: 'Chunk exceeds maximum size limit.' });
+  }
+
+  const engine = ws.engine;
+  session.busy = true;
+  session.updatedAt = Date.now();
+
+  const abrir = () => {
+    const i = session.parts.length;
+    const tam = Math.min(PART_SIZE, session.total - i * PART_SIZE);
+    const multi = session.nPartes > 1;
+    const nomeTg = session.chave
+      ? `${crypto.randomBytes(8).toString('hex')}.tdc`
+      : (multi ? `${session.finalName}.parte${String(i + 1).padStart(3, '0')}` : session.finalName);
+    session.envio = engine.tg.novoEnvio({
+      nome: nomeTg,
+      tamanho: tam,
+      ref: session.ref,
+      cifrar: session.chave,
+      onProgress: (n) => {
+        session.t.done = session.enviadoAntes + n;
+        if (Date.now() - (session.t.aviso || 0) > 400) {
+          session.t.aviso = Date.now();
+          engine._emit();
+        }
+      },
+    });
+    session.noEnvio = 0;
+  };
+
+  const fechar = async () => {
+    const i = session.parts.length;
+    const caption = session.chave
+      ? '🔒 TeleToDrive (encrypted file)'
+      : `📁 ${session.targetPath}${session.nPartes > 1 ? ` (part ${i + 1}/${session.nPartes})` : ''}`;
+    const r = await session.envio.concluir(caption);
+    session.enviadoAntes += r.size;
+    const x = session.ref ? { msgId: r.msgId, size: r.size, chat: session.ref, dono: true } : { msgId: r.msgId, size: r.size };
+    if (r.cx) x.cx = r.cx;
+    session.parts.push(x);
+    session.envio = null;
+  };
+
+  try {
+    let chunkBytes = 0;
+    for await (let buf of req) {
+      chunkBytes += buf.length;
+      if (chunkBytes > UPLOAD_CHUNK_MAX || session.received + buf.length > session.total) {
+        throw new Error('Chunk exceeds expected file size.');
+      }
+      while (buf.length) {
+        if (!session.envio) abrir();
+        const take = Math.min(buf.length, PART_SIZE - session.noEnvio);
+        await session.envio.escrever(buf.subarray(0, take));
+        session.noEnvio += take;
+        session.received += take;
+        buf = buf.subarray(take);
+        if (session.noEnvio >= PART_SIZE) await fechar();
+      }
+    }
+    session.updatedAt = Date.now();
+    session.t.done = Math.max(session.t.done || 0, session.received);
+    engine._emit();
+    res.json({ ok: true, data: { received: session.received, total: session.total } });
+  } catch (e) {
+    engine.log('Chunk upload error:', session.targetPath, e.message);
+    if (!res.headersSent) res.status(500).json({ ok: false, error: traduz(e), expectedOffset: session.received });
+  } finally {
+    session.busy = false;
+  }
+});
+
+app.post('/api/files/upload/complete', async (req, res) => {
+  try {
+    const { ws, fromCookie } = getOrCreateWorkspace(req, res, true);
+    if (!csrfCheck(req, res, fromCookie)) return;
+    ensureLoggedIn(ws);
+    const id = String((req.body && req.body.id) || '');
+    if (!/^[0-9a-f]{32}$/.test(id)) {
+      return res.status(400).json({ ok: false, error: 'Invalid upload ID.' });
+    }
+    const session = ws.uploads.get(id);
+    if (!session || session.closed) {
+      return res.status(404).json({ ok: false, error: 'Upload session not found or expired.' });
+    }
+    if (session.busy) {
+      return res.status(409).json({ ok: false, error: 'Upload is still writing data.' });
+    }
+    if (session.received !== session.total) {
+      return res.status(400).json({
+        ok: false,
+        error: `Incomplete upload (${session.received} of ${session.total} bytes received).`,
+      });
+    }
+
+    const engine = ws.engine;
+    if (session.envio && session.noEnvio > 0) {
+      const i = session.parts.length;
+      const caption = session.chave
+        ? '🔒 TeleToDrive (encrypted file)'
+        : `📁 ${session.targetPath}${session.nPartes > 1 ? ` (part ${i + 1}/${session.nPartes})` : ''}`;
+      const r = await session.envio.concluir(caption);
+      session.enviadoAntes += r.size;
+      const x = session.ref ? { msgId: r.msgId, size: r.size, chat: session.ref, dono: true } : { msgId: r.msgId, size: r.size };
+      if (r.cx) x.cx = r.cx;
+      session.parts.push(x);
+      session.envio = null;
+    }
+
+    const size = session.parts.reduce((a, x) => a + x.size, 0);
+    session.closed = true;
+    ws.uploads.delete(id);
+    engine.server._untrack(session.t);
+    const old = engine.index.putFile(session.targetPath, { size, parts: session.parts });
+    const seg = Math.max((Date.now() - session.t.started) / 1000, 0.1);
+    engine.log(`Uploaded (chunked): ${session.targetPath} (${(size / 1048576).toFixed(2)} MB in ${seg.toFixed(1)}s${session.chave ? ', encrypted' : ''})`);
+    if (old && old.length) engine.server._deleteOrphans(old, engine.server.carenciaApagar).catch(() => {});
+    const saved = engine.index.get(session.targetPath);
+    res.json({ ok: true, data: saved ? formatNode(engine, saved) : { path: session.targetPath, size } });
+  } catch (e) {
+    res.status(e.status || 500).json({ ok: false, error: traduz(e) });
+  }
+});
+
+app.delete('/api/files/upload/:id', async (req, res) => {
+  try {
+    const { ws, fromCookie } = getOrCreateWorkspace(req, res, true);
+    if (!csrfCheck(req, res, fromCookie)) return;
+    ensureLoggedIn(ws);
+    const id = String(req.params.id || '');
+    const session = ws.uploads.get(id);
+    if (session) await abortUploadSession(ws, session);
+    res.json({ ok: true, data: { cancelled: true } });
+  } catch (e) {
+    res.status(e.status || 500).json({ ok: false, error: traduz(e) });
   }
 });
 

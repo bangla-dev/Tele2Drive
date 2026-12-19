@@ -10,7 +10,12 @@ object AppConfig {
     const val DEVELOPER_NAME = "Muhammed Omor"
     const val DEVELOPER_PORTFOLIO_URL = "https://omor.is-a.dev"
 
-    const val DEFAULT_SERVER_URL = "https://ais-pre-x5t2l4o5bnkmojc7dldmg5-862469253471.asia-northeast1.run.app"
+    private const val FALLBACK_SERVER_URL =
+        "https://ais-pre-x5t2l4o5bnkmojc7dldmg5-862469253471.asia-northeast1.run.app"
+
+    val DEFAULT_SERVER_URL: String
+        get() = normalizeHttpsUrl(BuildConfig.BUILD_SERVER_URL) ?: FALLBACK_SERVER_URL
+
     const val PREFS_NAME = "teletodrive_prefs"
     const val KEY_SERVER_URL = "server_url"
 
