@@ -12,7 +12,8 @@ const { Previas } = require('./previas');
 const { aplicarCTR, novoCifrador } = require('./cifra');
 const crypto = require('crypto');
 
-const CHANNEL_TITLE = 'Tele2Drive';
+const CHANNEL_TITLE = 'TeleToDrive';
+const LEGACY_CHANNEL_TITLES = ['TeleToDrive', 'Tele2Drive'];
 const CHANNEL_MARK = '#teledisco-v1';
 const INDEX_FILE_NAME = 'teledisco-indice.json';
 const CHUNK = 1024 * 1024; // 1 MiB por requisição (máximo do upload.GetFile)
@@ -49,9 +50,9 @@ class TelegramStorage {
     this.client = new TelegramClient(new StringSession(session || ''), this.apiId, this.apiHash, {
       connectionRetries: 10,
       autoReconnect: true,
-      deviceModel: 'Tele2Drive',
-      appVersion: '0.11.1',
-      systemVersion: 'Windows',
+      deviceModel: 'TeleToDrive',
+      appVersion: '1.0.0',
+      systemVersion: process.platform === 'win32' ? 'Windows' : 'Mobile / Web',
     });
     this.client.setLogLevel('error');
     this.peer = null; // InputPeerChannel
@@ -139,8 +140,14 @@ class TelegramStorage {
         onQr(url, tok.expires * 1000);
         // espera escanear, expirar (renova) ou cancelar
         const ms = Math.max(5000, Math.min(tok.expires * 1000 - Date.now() - 2000, 30000));
-        await new Promise((res) => { wake = res; cancel.wake = res; setTimeout(res, ms); });
+        await new Promise((res) => {
+          wake = res;
+          cancel.wake = res;
+          const t = setTimeout(res, ms);
+          if (t.unref) t.unref();
+        });
         wake = null;
+        if (cancel.cancelled) break;
         if (scanned) {
           scanned = false;
           try {
@@ -179,7 +186,7 @@ class TelegramStorage {
     // procura nos diálogos um canal criado pelo app
     for await (const d of this.client.iterDialogs({ limit: 500 })) {
       const ent = d.entity;
-      if (ent instanceof Api.Channel && ent.creator && ent.title === CHANNEL_TITLE) {
+      if (ent instanceof Api.Channel && ent.creator && LEGACY_CHANNEL_TITLES.includes(ent.title)) {
         try {
           const full = await this.client.invoke(new Api.channels.GetFullChannel({ channel: ent }));
           if ((full.fullChat.about || '').includes(CHANNEL_MARK)) {
@@ -191,7 +198,7 @@ class TelegramStorage {
     }
     const res = await this.client.invoke(new Api.channels.CreateChannel({
       title: CHANNEL_TITLE,
-      about: `Tele2Drive storage. Do not delete the messages here. ${CHANNEL_MARK}`,
+      about: `TeleToDrive storage. Do not delete the messages here. ${CHANNEL_MARK}`,
       broadcast: true,
     }));
     const ch = res.chats.find((c) => c instanceof Api.Channel);
@@ -338,7 +345,7 @@ class TelegramStorage {
   async criarCanal(titulo) {
     const res = await this.client.invoke(new Api.channels.CreateChannel({
       title: String(titulo).slice(0, 128),
-      about: 'Tele2Drive folder. Whatever you send here shows up in the folder on your computer. #teledisco-pasta',
+      about: 'TeleToDrive folder. Whatever you send here shows up in the folder on your device. #teledisco-pasta',
       broadcast: true,
     }));
     const ch = res.chats.find((c) => c instanceof Api.Channel);
@@ -710,20 +717,21 @@ async function validarChave(apiId, apiHash) {
   if (!Number.isInteger(id) || id <= 0) throw new Error('api_id must be a number.');
   if (!/^[0-9a-f]{32}$/.test(hash)) throw new Error('api_hash must be 32 hexadecimal characters (0-9, a-f).');
   const c = new TelegramClient(new StringSession(''), id, hash, {
-    connectionRetries: 1, autoReconnect: false, deviceModel: 'Tele2Drive', appVersion: '0.11.1', systemVersion: 'Windows',
+    connectionRetries: 1, autoReconnect: false, deviceModel: 'TeleToDrive', appVersion: '1.0.0', systemVersion: process.platform === 'win32' ? 'Windows' : 'Mobile / Web',
   });
   c.setLogLevel('error');
+  const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => { const t = setTimeout(() => rej(new Error('Validation timed out. Check your internet connection and try again.')), ms); if (t.unref) t.unref(); })]);
   try {
-    await c.connect();
+    await withTimeout(c.connect(), 20000);
     // auth.exportLoginToken is the one cheap call that really checks the pair: it is what the QR
     // login uses, needs no phone number, and Telegram answers API_ID_INVALID for a wrong key.
-    // (help.getConfig and users.getFullUser accept any api_id, so they are useless for this.)
-    await c.invoke(new Api.auth.ExportLoginToken({ apiId: id, apiHash: hash, exceptIds: [] }));
+    await withTimeout(c.invoke(new Api.auth.ExportLoginToken({ apiId: id, apiHash: hash, exceptIds: [] })), 15000);
     return true;
   } catch (e) {
     const m = String((e && (e.errorMessage || e.message)) || e);
     if (/API_ID/i.test(m)) throw new Error('Telegram refused this app key (API_ID_INVALID). Check api_id and api_hash at my.telegram.org.');
     if (/FLOOD/i.test(m)) throw new Error('Telegram asked to wait a bit. Try again in a few minutes.');
+    if (/timed out/i.test(m)) throw new Error(m);
     throw new Error('Could not reach Telegram to check the key: ' + m);
   } finally {
     try { await c.disconnect(); } catch (e) { /* nothing to do */ }

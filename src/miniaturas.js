@@ -136,6 +136,7 @@ class Miniaturas {
   }
 
   async _ciclo() {
+    if (process.platform !== 'win32') return;
     if (!this.ativo || this.proc) return;
     const L = this.letra();
     if (!L) return;

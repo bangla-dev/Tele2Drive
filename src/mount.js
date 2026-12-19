@@ -16,12 +16,15 @@ function winfspInstalled() {
 
 // IMPORTANTE: nunca usar fs.*Sync em letras de unidade — este mesmo processo serve
 // os arquivos da unidade montada e uma chamada síncrona trava tudo (deadlock).
-const driveExists = (L) => new Promise((resolve) => {
-  let done = false;
-  const finish = (v) => { if (!done) { done = true; clearTimeout(t); resolve(v); } };
-  const t = setTimeout(() => finish(true), 3000); // sem resposta = considera ocupada
-  fs.promises.access(`${L}:\\`).then(() => finish(true), (e) => finish(e.code !== 'ENOENT'));
-});
+const driveExists = (L) => {
+  if (process.platform !== 'win32') return Promise.resolve(false);
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; clearTimeout(t); resolve(v); } };
+    const t = setTimeout(() => finish(true), 3000); // sem resposta = considera ocupada
+    fs.promises.access(`${L}:\\`).then(() => finish(true), (e) => finish(e.code !== 'ENOENT'));
+  });
+};
 
 async function freeLetters(skip) {
   const letters = [];
@@ -81,6 +84,12 @@ class Mounter {
 
   async mount({ letter, port, token, label, cacheSizeGB, comCache }) {
     letter = String(letter || 'T').replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 1) || 'T';
+    if (process.platform !== 'win32') {
+      this.mode = 'web';
+      this.letter = letter;
+      this.log(`WebDAV drive ${letter}: active on local port ${port}.`);
+      return { mode: 'web', letter };
+    }
     if (await driveExists(letter)) throw new Error(`Drive ${letter}: is already in use. Pick another one.`);
     if (this.hasRclone() && winfspInstalled()) return this._mountRclone({ letter, port, token, label, cacheSizeGB, comCache });
     if (!winfspInstalled()) this.log('WinFsp not found — using the native Windows mode (50 MB limit per file).');
@@ -157,13 +166,15 @@ class Mounter {
 
   async unmount() {
     const letter = this.letter;
-    if (this.mode === 'netuse' && letter) await this._run('net', ['use', `${letter}:`, '/delete', '/y']);
-    if (this.proc) {
-      const p = this.proc;
-      this.proc = null;
-      try { p.kill(); } catch {}
-      // garante que o processo saiu (o WinFsp desmonta junto)
-      await this._run('taskkill', ['/PID', String(p.pid), '/T', '/F']);
+    if (process.platform === 'win32') {
+      if (this.mode === 'netuse' && letter) await this._run('net', ['use', `${letter}:`, '/delete', '/y']);
+      if (this.proc) {
+        const p = this.proc;
+        this.proc = null;
+        try { p.kill(); } catch {}
+        // garante que o processo saiu (o WinFsp desmonta junto)
+        await this._run('taskkill', ['/PID', String(p.pid), '/T', '/F']);
+      }
     }
     this.mode = null; this.letter = null;
   }

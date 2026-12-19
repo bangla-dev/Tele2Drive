@@ -21,3 +21,7 @@ artigo/
 
 # chave do app (nao versionar)
 .apikey.txt
+.tele2drive-data/
+.teletodrive-data/
+
+

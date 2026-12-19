@@ -1,270 +1,581 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tele2Drive</title>
-<link rel="stylesheet" href="style.css">
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self' blob:; connect-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="TeleToDrive — turn your own Telegram account into a private, encrypted mobile cloud drive using your own API key.">
+  <meta name="theme-color" content="#0B111A">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="TeleToDrive">
+  <meta property="og:title" content="TeleToDrive">
+  <meta property="og:description" content="Private mobile cloud drive powered by your own Telegram account and API key.">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/assets/icon-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="/assets/icon-512.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <title>TeleToDrive</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="topo">
-  <div class="marca">
-    <img src="../assets/icon.png" alt="">
-    <div><b>Tele2Drive</b><small>Telegram as a drive</small></div>
+  <div id="offlineBanner" class="offline-banner oculto" role="status" aria-live="polite">
+    Offline mode — showing cached app shell. Reconnect to access your Telegram files.
   </div>
-  <nav>
-    <button class="nav ativo" data-tela="unidade">Drive</button>
-    <button class="nav" data-tela="sync">Sync</button>
-    <button class="nav" data-tela="opcoes">Options</button>
-    <button class="nav" data-tela="registro">Log</button>
-  </nav>
-  <div class="usuario" id="usuario"></div>
-</header>
 
-<main>
-  <!-- Shown only when GitHub has a release newer than this build (checked at most once an hour). -->
-  <div class="aviso atualizacao oculto" id="avisoAtualizacao">
-    <span id="txtAtualizacao"></span>
-    <button class="prim" id="btBaixarAtualizacao">Download</button>
-    <button class="sec" id="btIgnorarAtualizacao">Skip this version</button>
-  </div>
-  <!-- Login: QR Code or phone -->
-  <section id="telaLogin" class="tela oculto">
-    <h1>Sign in to <span class="neon">Telegram</span></h1>
-    <p class="sub">After signing in everything is automatic: the private channel <b>Tele2Drive</b> is created in your account and the drive is mounted.</p>
-    <div class="aviso beta">⚠️ <b>Beta version.</b> Tele2Drive is still being tested: only use it with files you have a copy of somewhere else. Don't put your only personal or important files here for now.</div>
-    <p class="erro-inline oculto" id="semChave">This copy has no Telegram app key yet. Enter your own api_id and api_hash below to be able to sign in.</p>
-    <div class="cartao oculto" id="passoChave">
-      <h2>Telegram app key</h2>
-      <p class="dica">Tele2Drive talks to Telegram with an app key registered at <b>my.telegram.org</b> → API development tools. Create one (free), then paste the two values here. They are stored on this computer only.</p>
-      <div class="linha">
-        <label>api_id<input id="apiIdLogin" inputmode="numeric" placeholder="1234567" autocomplete="off"></label>
-        <label>api_hash<input id="apiHashLogin" type="password" placeholder="32 hex characters" autocomplete="off"></label>
-      </div>
-      <p class="erro-inline oculto" id="erroChave"></p>
-      <div class="acoes"><button class="prim" id="btSalvarChaveLogin">Save and continue</button><button class="sec oculto" id="btCancelarChave">Back to sign in</button></div>
-    </div>
-    <div class="cartao oculto" id="passoReconectando">
-      <h2>Signing in to your account...</h2>
-      <p class="dica" id="dicaReconectando">Using your saved login. No need to scan again.</p>
-      <div class="barra"><i class="anda"></i></div>
-      <div class="acoes"><button class="sec" id="btOutraConta">Sign in with another account</button></div>
-    </div>
-    <div class="abas" id="abas">
-      <button class="aba ativo" data-aba="qr">QR Code</button>
-      <button class="aba" data-aba="tel">Phone</button>
-    </div>
-    <div class="cartao qrcartao" id="passoQr">
-      <div class="qrbox"><img id="qrImg" alt="Login QR Code"><div id="qrCarregando" class="qrcarr">Generating QR Code…</div></div>
-      <ol class="passos">
-        <li>Open <b>Telegram</b> on your phone.</li>
-        <li>Go to <b>Settings → Devices → Link Desktop Device</b>.</li>
-        <li>Point your camera at this QR Code.</li>
-      </ol>
-    </div>
-    <div class="cartao oculto" id="passoTel">
-      <h2>Your number</h2>
-      <label>Your Telegram number (with country code)<input id="tel" placeholder="+1 555 000 0000" inputmode="tel" autocomplete="off"></label>
-      <p class="dica" id="telPrevia"></p>
-      <div class="acoes"><button class="prim" id="btCodigo">Send code</button></div>
-    </div>
-    <div class="cartao oculto" id="passoCod">
-      <h2>Code</h2>
-      <p class="dica" id="dicaCod">Enter the code that arrived in your Telegram app.</p>
-      <label>Code<input id="cod" inputmode="numeric" maxlength="8" placeholder="12345"></label>
-      <div class="acoes"><button class="prim" id="btEntrar">Sign in</button><button class="sec" id="btVoltarTel">Back</button></div>
-    </div>
-    <div class="cartao oculto" id="passoSenha">
-      <h2>Two-step verification</h2>
-      <p class="dica">Your account has a two-step password. Enter it to finish.</p>
-      <label>Telegram cloud password<input id="senha" type="password" autocomplete="off"></label>
-      <div class="acoes"><button class="prim" id="btSenha">Confirm</button></div>
-    </div>
-    <div class="acoes oculto" id="linhaTrocarChave"><button class="sec" id="btTrocarChave">Change app key</button></div>
-  </section>
+  <header class="topbar">
+    <a class="brand" href="#files" id="brandHome" aria-label="TeleToDrive Home">
+      <img src="/assets/icon-192.png" alt="TeleToDrive" width="32" height="32">
+      <span class="brand-name">TeleToDrive</span>
+    </a>
 
-  <!-- Panel -->
-  <section id="telaUnidade" class="tela oculto">
-    <div class="aviso beta">⚠️ <b>Beta version.</b> Tele2Drive is still being tested: only use it with files you have a copy of somewhere else. Don't put your only personal or important files here for now.</div>
-    <div class="disco" id="disco">
-      <div class="disco-icone"><img src="../assets/icon.png" alt=""></div>
-      <div class="disco-info">
-        <h1 id="discoTitulo">Tele2Drive</h1>
-        <p id="discoSub" class="sub">Unmounted</p>
-        <div class="barra"><i style="width:2%"></i></div>
-        <small id="discoUso">∞ free</small>
-      </div>
-      <div class="disco-acoes">
-        <label class="letra">Letter<select id="letra"></select></label>
-        <button class="prim" id="btMontar">Mount drive</button>
-        <button class="sec oculto" id="btAbrir">Open in Explorer</button>
-        <button class="sec oculto" id="btDesmontar">Unmount</button>
-      </div>
-    </div>
+    <nav class="desk-nav oculto" id="deskNav" aria-label="Primary navigation">
+      <button type="button" class="desk-link ativo" data-tela="files">Files</button>
+      <button type="button" class="desk-link" data-tela="sync">Sync</button>
+      <button type="button" class="desk-link" data-tela="activity">Activity</button>
+      <button type="button" class="desk-link" data-tela="settings">Settings</button>
+    </nav>
 
-    <div class="grade">
-      <div class="numero"><b id="nArq">0</b><span>files</span></div>
-      <div class="numero"><b id="nPastas">0</b><span>folders</span></div>
-      <div class="numero"><b id="nUso">0 B</b><span>on Telegram</span></div>
-      <div class="numero"><b id="nModo">—</b><span>mode</span></div>
+    <div class="topbar-actions">
+      <button type="button" class="btn-install oculto" id="btInstallTop" aria-label="Install TeleToDrive">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+        <span>Install</span>
+      </button>
+      <button type="button" class="btn-user oculto" id="btUserTop" aria-label="Account settings"></button>
     </div>
+  </header>
 
-    <div class="cartao">
-      <h2>Transfers</h2>
-      <div id="atividade" class="atividade"><p class="vazio">No transfers right now.</p></div>
-    </div>
-    <div class="aviso oculto" id="avisoWinfsp">
-      <span>The <b>WinFsp</b> component is missing: without it the drive only accepts files up to 50 MB. It ships with Tele2Drive, just install it (Windows will ask for permission).</span>
-      <button class="prim" id="btWinfsp">Install WinFsp</button>
-    </div>
-  </section>
+  <main class="main" id="mainScroll">
+    <!-- ==================== AUTH / ONBOARDING ==================== -->
+    <section id="telaLogin" class="auth-shell">
+      <div class="auth-hero">
+        <img class="auth-logo" src="/assets/icon-192.png" alt="TeleToDrive" width="64" height="64">
+        <h1 class="auth-title">Your Telegram, as a private cloud drive.</h1>
+        <p class="auth-sub">Store, stream, and encrypt unlimited files in private channels of your own Telegram account — using your own free API key.</p>
+      </div>
 
-  <section id="telaSync" class="tela oculto">
-    <h1>Sync</h1>
-    <p class="sub">Brings into the drive the files you already have on Telegram, organized into folders. Nothing is re-uploaded and no extra space is used.</p>
-    <div class="cartao">
-      <h2>How it looks in the drive</h2>
-      <p class="dica caminho">Tele2Drive\Telegram\<b>Chat name</b>\Photos · Videos · Music · Documents · Programs · Archives · Other</p>
-      <p class="dica">Deleting a file from that folder only removes it from the drive: the original message stays on Telegram. Stickers, GIFs, voice notes and round videos are left out.</p>
-      <div class="sync-status" id="syncStatus">Not synced yet.</div>
-      <div class="barra oculto" id="syncBarra"><i class="anda"></i></div>
-      <div class="acoes">
-        <button class="prim" id="btSincronizar">Sync now</button>
-      </div>
-      <h2>Schedule</h2>
-      <label class="chave"><input type="checkbox" id="optSyncAuto"> Sync automatically</label>
-      <div class="linha" id="agenda">
-        <label>When<select id="syncModo"><option value="intervalo">At an interval</option><option value="horario">Every day at a time</option></select></label>
-        <label id="lblIntervalo">Interval<select id="syncIntervalo">
-          <option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option>
-          <option value="120">2 hours</option><option value="360">6 hours</option><option value="720">12 hours</option><option value="1440">Once a day</option>
-        </select></label>
-        <label id="lblHorario" class="oculto">Time<input type="time" id="syncHorario" value="03:00"></label>
-      </div>
-      <div class="acoes"><button class="sec" id="btSalvarAgenda">Save schedule</button></div>
-      <p class="dica" id="syncProxima"></p>
-    </div>
-    <div class="cartao">
-      <h2>Folders = private channels</h2>
-      <p class="dica">Every folder you create in the drive (outside the Telegram folder) becomes a <b>private channel</b> with the same name, and its files are stored there. And every private channel you create on Telegram, even from your phone, becomes a folder here. What you send in the channel shows up in the folder, and what you delete in the channel disappears from the folder. Renaming the folder renames the channel.</p>
-      <p class="dica">Deleting the whole folder only removes it from the drive: the channel stays on Telegram, with everything, and you can bring it back here.</p>
-      <div class="convs" id="listaPastas"><p class="vazio">No folders yet. Create a folder in the drive or a private channel on Telegram.</p></div>
-    </div>
-    <div class="cartao">
-      <h2>Chats to sync</h2>
-      <p class="dica">Pick where to bring files from (they go into the Telegram folder). Your private channels don't show up here because they already became folders.</p>
-      <div class="linha">
-        <input id="filtroConv" placeholder="Search chats..." spellcheck="false">
-        <button class="sec" id="btMarcarMeus">Only mine</button>
-        <button class="sec" id="btDesmarcar">Uncheck all</button>
-      </div>
-      <div class="convs" id="listaConv"><p class="vazio">Open this tab while signed in to load your chats.</p></div>
-      <div class="acoes"><button class="sec" id="btSalvarConv">Save selection</button></div>
-    </div>
-    <div class="cartao">
-      <h2>Other computers</h2>
-      <p class="dica">Install Tele2Drive on the other computer and sign in with the <b>same account</b>. The drive shows up the same, with the same folders and files. What you change on one computer shows up on the other in about 1 minute.</p>
-      <div class="acoes"><button class="sec" id="btBuscar">Check for changes now</button></div>
-    </div>
-  </section>
-
-  <section id="telaOpcoes" class="tela oculto">
-    <h1>Options</h1>
-    <div class="cartao">
-      <label class="chave"><input type="checkbox" id="optAutoMount"> Mount the drive automatically on startup</label>
-      <label class="chave"><input type="checkbox" id="optAutoStart"> Start with Windows (minimized to the tray)</label>
-      <h2>How copies go to Telegram</h2>
-      <label class="chave opcao"><input type="radio" name="modoEnvio" value="direto"><span><b>Direct upload (recommended)</b><br><small>The file goes straight to Telegram while you copy. Nothing is stored on drive C:. The Windows copy window moves at the real upload pace, so it can take longer.</small></span></label>
-      <label class="chave opcao"><input type="radio" name="modoEnvio" value="cache"><span><b>With disk cache</b><br><small>The copy finishes fast and the upload continues in the background. It also lets you edit files right on the drive (Word, Excel). It uses space in the cache folder.</small></span></label>
-      <label id="lblCache" class="oculto">Maximum upload cache size (GB)<input id="optCache" type="number" min="1" max="500"></label>
-      <h2>Read cache (icons and thumbnails)</h2>
-      <p class="dica">Stores only the beginning of each file (what Windows uses for thumbnails and file information), so folders open fast. Choose how much space it may use.</p>
-      <label>Maximum size<select id="optPrevias">
-        <option value="0">Off (nothing is stored)</option><option value="256">256 MB</option><option value="512">512 MB</option><option value="1024">1 GB</option>
-        <option value="2048">2 GB</option><option value="5120">5 GB</option><option value="10240">10 GB</option>
-      </select></label>
-      <p class="dica" id="infoPrevias"></p>
-      <h2>Cache folder</h2>
-      <p class="dica">To avoid filling drive C:, put the cache on another drive (e.g. D:).</p>
-      <p class="dica caminho" id="infoPastaCache"></p>
-      <div class="acoes"><button class="sec" id="btPastaCache">Choose another folder...</button><button class="sec" id="btPastaPadrao">Use the default folder</button></div>
-      <h2>Icons and thumbnails</h2>
-      <label class="chave"><input type="checkbox" id="optMiniaturas"> Preload icons and thumbnails for the whole drive in the background</label>
-      <p class="dica">Prepares little by little, without getting in the way, the icons of programs and the thumbnails of photos, videos, PDFs, books and documents. Windows keeps all of it, so folders open with the icons ready — even after a restart. The folder you open goes first.</p>
-      <p class="dica" id="infoMiniaturas"></p>
-      <div class="acoes"><button class="prim" id="btSalvarOpc">Save</button><button class="sec" id="btLimparPrevias">Clear read cache</button></div>
-    </div>
-    <div class="cartao">
-      <h2>File encryption (optional)</h2>
-      <p class="dica">Comes turned off. When you turn it on, every file you upload is <b>encrypted here on your computer</b> (AES-256) before going to Telegram. There it stays as a scrambled file with a random name: <b>nobody can open it</b>, not even Telegram itself, nor anyone who gets into your account. It only opens through Tele2Drive, with your account and your encryption password.</p>
-      <div class="aviso">If you forget that password, the encrypted files cannot be recovered by anyone. And they don't open in the Telegram app on your phone, only through Tele2Drive. Files already in the drive don't change: it applies to the next uploads.</div>
-      <p class="dica" id="cifraStatus"></p>
-      <div id="cifraNova" class="oculto">
-        <div class="linha">
-          <label>Create a password (at least 6 characters)<input type="password" id="cifraSenha1" autocomplete="new-password"></label>
-          <label>Repeat the password<input type="password" id="cifraSenha2" autocomplete="new-password"></label>
+      <!-- Step 1: User's own Telegram API key -->
+      <div class="card auth-card oculto" id="passoChave">
+        <div class="card-head">
+          <h2>Connect your Telegram API key</h2>
+          <p class="muted">Every user connects with their own free credentials from Telegram so your account stays completely independent and private.</p>
         </div>
-        <div class="acoes"><button class="prim" id="btCifraLigar">Turn on encryption</button></div>
+
+        <ol class="guide-steps">
+          <li>Open <a href="https://my.telegram.org" target="_blank" rel="noopener noreferrer">my.telegram.org</a> and sign in with your phone number.</li>
+          <li>Tap <b>API development tools</b> and create an app (any name works).</li>
+          <li>Paste your <b>api_id</b> and <b>api_hash</b> below. They are encrypted inside your private workspace.</li>
+        </ol>
+
+        <div class="field-grid">
+          <label class="field">
+            <span>API ID</span>
+            <input id="apiIdLogin" type="text" inputmode="numeric" placeholder="e.g. 12345678" autocomplete="off">
+          </label>
+          <label class="field">
+            <span>API Hash</span>
+            <div class="input-action">
+              <input id="apiHashLogin" type="password" placeholder="32 hexadecimal characters" autocomplete="off">
+              <button type="button" class="icon-btn-inline" id="btToggleHashLogin" aria-label="Show or hide API hash">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+          </label>
+        </div>
+
+        <p class="error-box oculto" id="erroChave" role="alert"></p>
+        <div class="btn-row">
+          <button type="button" class="btn-primary btn-block" id="btSalvarChaveLogin">Verify &amp; Continue</button>
+          <button type="button" class="btn-ghost oculto" id="btCancelarChave">Cancel</button>
+        </div>
       </div>
-      <div id="cifraDesbloq" class="oculto">
-        <div class="linha"><label>Encryption password<input type="password" id="cifraSenhaDesbloq" autocomplete="off"></label></div>
-        <div class="acoes"><button class="prim" id="btCifraDesbloq">Unlock on this computer</button></div>
+
+      <!-- Step 2: Reconnecting saved session -->
+      <div class="card auth-card oculto" id="passoReconectando">
+        <h2>Signing you back in…</h2>
+        <p class="muted" id="dicaReconectando">Restoring your saved Telegram session.</p>
+        <div class="progress-track"><div class="progress-indeterminate"></div></div>
+        <div class="btn-row">
+          <button type="button" class="btn-secondary" id="btOutraConta">Use another account</button>
+        </div>
       </div>
-      <div id="cifraAtiva" class="oculto">
-        <label class="chave"><input type="checkbox" id="optCifrar"> Encrypt the next uploaded files</label>
-        <details>
-          <summary>Change password</summary>
-          <div class="linha">
-            <label>Current password<input type="password" id="cifraAtual" autocomplete="off"></label>
-            <label>New password<input type="password" id="cifraNova1" autocomplete="new-password"></label>
-            <label>Repeat the new one<input type="password" id="cifraNova2" autocomplete="new-password"></label>
+
+      <!-- Step 3: Sign in tabs (QR / Phone) -->
+      <div class="card auth-card oculto" id="cardSignIn">
+        <div class="segmented" id="abas" role="tablist" aria-label="Sign in method">
+          <button type="button" class="seg-btn ativo" data-aba="qr" role="tab" aria-selected="true">QR Code</button>
+          <button type="button" class="seg-btn" data-aba="tel" role="tab" aria-selected="false">Phone Number</button>
+        </div>
+
+        <div id="passoQr" class="qr-layout">
+          <div class="qr-frame">
+            <img id="qrImg" alt="Telegram login QR code">
+            <div id="qrCarregando" class="qr-loading">
+              <div class="spinner"></div>
+              <span>Generating QR…</span>
+            </div>
           </div>
-          <div class="acoes"><button class="sec" id="btCifraTrocar">Change password</button></div>
-        </details>
+          <div class="qr-instructions">
+            <ol class="guide-steps">
+              <li>Open <b>Telegram</b> on your phone.</li>
+              <li>Go to <b>Settings → Devices → Link Desktop Device</b>.</li>
+              <li>Scan this QR code to connect instantly.</li>
+            </ol>
+            <button type="button" class="btn-secondary btn-sm" id="btRefreshQr">Refresh QR</button>
+          </div>
+        </div>
+
+        <div id="passoTel" class="stack-md oculto">
+          <label class="field">
+            <span>Phone number (with country code)</span>
+            <input id="tel" type="tel" inputmode="tel" placeholder="+880 1700 000000" autocomplete="tel">
+          </label>
+          <p class="hint" id="telPrevia"></p>
+          <p class="error-box oculto" id="erroTel" role="alert"></p>
+          <button type="button" class="btn-primary btn-block" id="btCodigo">Send login code</button>
+        </div>
+
+        <div id="passoCod" class="stack-md oculto">
+          <p class="muted" id="dicaCod">Enter the code sent to your Telegram app.</p>
+          <label class="field">
+            <span>Verification code</span>
+            <input id="cod" type="text" inputmode="numeric" maxlength="8" placeholder="12345" autocomplete="one-time-code">
+          </label>
+          <p class="error-box oculto" id="erroCod" role="alert"></p>
+          <div class="btn-row">
+            <button type="button" class="btn-primary" id="btEntrar">Sign in</button>
+            <button type="button" class="btn-secondary" id="btVoltarTel">Back</button>
+          </div>
+        </div>
+
+        <div id="passoSenha" class="stack-md oculto">
+          <h3>Two-step verification</h3>
+          <p class="muted">Enter your Telegram cloud password to finish signing in.</p>
+          <label class="field">
+            <span>Cloud password</span>
+            <input id="senha" type="password" placeholder="Telegram 2FA password" autocomplete="current-password">
+          </label>
+          <p class="error-box oculto" id="erroSenha" role="alert"></p>
+          <button type="button" class="btn-primary btn-block" id="btSenha">Confirm &amp; Sign in</button>
+        </div>
+
+        <div class="auth-meta">
+          <button type="button" class="text-link" id="btTrocarChave">Change API key</button>
+          <span aria-hidden="true">·</span>
+          <span class="muted">com.teletodrive.app</span>
+        </div>
+      </div>
+
+      <p class="auth-disclaimer">Beta software · Keep backups of irreplaceable files outside Telegram. Your API key and session stay isolated in your workspace.</p>
+      <div class="auth-dev-line">
+        <span class="muted">Developed by</span>
+        <a class="dev-inline-link" href="https://omor.is-a.dev" target="_blank" rel="noopener noreferrer">Muhammed Omor</a>
+      </div>
+    </section>
+
+    <!-- ==================== FILES (CLOUD EXPLORER) ==================== -->
+    <section id="telaFiles" class="view oculto">
+      <div class="files-header">
+        <div class="breadcrumbs" id="breadcrumbs" aria-label="Folder path"></div>
+        <div class="files-toolbar">
+          <div class="search-wrap">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input id="fileSearch" type="search" placeholder="Search files and folders…" aria-label="Search files and folders" autocomplete="off">
+          </div>
+          <div class="toolbar-controls">
+            <select id="fileSort" aria-label="Sort files">
+              <option value="name">Name</option>
+              <option value="date">Recent</option>
+              <option value="size">Size</option>
+            </select>
+            <button type="button" class="icon-btn" id="btViewMode" aria-label="Toggle grid or list view" title="Switch view">
+              <svg id="viewModeIcon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
+            </button>
+            <button type="button" class="btn-secondary btn-sm desk-only" id="btNewFolderDesk">New folder</button>
+            <button type="button" class="btn-primary btn-sm desk-only" id="btUploadDesk">Upload</button>
+          </div>
+        </div>
+
+        <div class="filter-strip" id="categoryFilters" role="tablist" aria-label="Filter by file type">
+          <button type="button" class="filter-btn ativo" data-type="all">All</button>
+          <button type="button" class="filter-btn" data-type="photos">Photos</button>
+          <button type="button" class="filter-btn" data-type="videos">Videos</button>
+          <button type="button" class="filter-btn" data-type="music">Music</button>
+          <button type="button" class="filter-btn" data-type="documents">Docs</button>
+          <button type="button" class="filter-btn" data-type="archives">Archives</button>
+          <button type="button" class="filter-btn" data-type="programs">Apps</button>
+        </div>
+      </div>
+
+      <!-- Encryption locked notice -->
+      <div class="notice oculto" id="encryptionLockNotice">
+        <span>Encrypted files in this account are locked on this device.</span>
+        <button type="button" class="btn-secondary btn-sm" id="btGoUnlock">Unlock</button>
+      </div>
+
+      <!-- Bulk selection bar -->
+      <div class="selection-bar oculto" id="selectionBar">
+        <span id="selectionCount">0 selected</span>
+        <div class="btn-row">
+          <button type="button" class="btn-secondary btn-sm" id="btSelectCancel">Cancel</button>
+          <button type="button" class="btn-danger btn-sm" id="btBulkDelete">Delete</button>
+        </div>
+      </div>
+
+      <!-- Upload queue banner -->
+      <div class="upload-queue oculto" id="uploadQueue" aria-live="polite"></div>
+
+      <!-- Drop zone & file list/grid -->
+      <div id="dropZone" class="drop-zone">
+        <div id="fileList" class="file-list" aria-live="polite"></div>
+        <div id="dropOverlay" class="drop-overlay oculto">
+          <p>Drop files to upload straight to Telegram</p>
+        </div>
+      </div>
+
+      <!-- Hidden file inputs for mobile & desktop -->
+      <input type="file" id="inputUploadAny" multiple hidden>
+      <input type="file" id="inputUploadMedia" accept="image/*,video/*" multiple hidden>
+
+      <!-- Mobile Floating Action Button -->
+      <button type="button" class="fab" id="btFab" aria-label="Add file or folder">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+      </button>
+    </section>
+
+    <!-- ==================== SYNC ==================== -->
+    <section id="telaSync" class="view oculto">
+      <div class="view-head">
+        <h1>Sync</h1>
+        <p class="muted">Import files from your Telegram chats and keep private channels mirrored as folders without re-uploading.</p>
+      </div>
+
+      <div class="grid-two">
+        <div class="card">
+          <div class="card-head">
+            <h2>Telegram sync</h2>
+            <p class="muted" id="syncStatus">Not synced yet.</p>
+          </div>
+          <div class="progress-track oculto" id="syncBarra"><div class="progress-indeterminate"></div></div>
+          <p class="hint">Files appear under <b>/Telegram/Chat name/Photos · Videos · Music · Docs · Apps · Archives</b>. Deleting a synced file only removes it from TeleToDrive; the original Telegram message stays untouched.</p>
+          <div class="btn-row">
+            <button type="button" class="btn-primary" id="btSincronizar">Sync now</button>
+            <button type="button" class="btn-secondary" id="btBuscar">Check other devices</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Schedule</h2>
+          <label class="toggle-row">
+            <span>Sync automatically</span>
+            <input type="checkbox" id="optSyncAuto">
+          </label>
+          <div class="field-grid">
+            <label class="field">
+              <span>Mode</span>
+              <select id="syncModo">
+                <option value="intervalo">At an interval</option>
+                <option value="horario">Daily at a time</option>
+              </select>
+            </label>
+            <label class="field" id="lblIntervalo">
+              <span>Interval</span>
+              <select id="syncIntervalo">
+                <option value="5">5 minutes</option>
+                <option value="15">15 minutes</option>
+                <option value="30">30 minutes</option>
+                <option value="60">1 hour</option>
+                <option value="120">2 hours</option>
+                <option value="360">6 hours</option>
+                <option value="720">12 hours</option>
+                <option value="1440">Once a day</option>
+              </select>
+            </label>
+            <label class="field oculto" id="lblHorario">
+              <span>Time</span>
+              <input type="time" id="syncHorario" value="03:00">
+            </label>
+          </div>
+          <p class="hint" id="syncProxima"></p>
+          <button type="button" class="btn-secondary" id="btSalvarAgenda">Save schedule</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Folders &amp; private channels</h2>
+          <p class="muted">Top-level folders in your drive automatically become private Telegram channels — and channels you create on Telegram appear here as folders.</p>
+        </div>
+        <div class="list-box" id="listaPastas">
+          <p class="empty-msg">No channel folders yet. Create a folder in Files or a private channel on Telegram.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Chats to sync</h2>
+          <p class="muted">Choose which Telegram chats, groups, or Saved Messages to index into your drive.</p>
+        </div>
+        <div class="toolbar-inline">
+          <input id="filtroConv" type="search" placeholder="Filter chats…" aria-label="Filter chats">
+          <button type="button" class="btn-secondary btn-sm" id="btMarcarMeus">Only mine</button>
+          <button type="button" class="btn-secondary btn-sm" id="btDesmarcar">Clear</button>
+        </div>
+        <div class="list-box" id="listaConv">
+          <p class="empty-msg">Loading chats…</p>
+        </div>
+        <button type="button" class="btn-primary" id="btSalvarConv">Save chat selection</button>
+      </div>
+    </section>
+
+    <!-- ==================== ACTIVITY ==================== -->
+    <section id="telaActivity" class="view oculto">
+      <div class="view-head">
+        <h1>Activity</h1>
+        <p class="muted">Live transfers, storage overview, and sync log.</p>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <span class="stat-label">Files</span>
+          <b class="stat-value" id="nArq">0</b>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Folders</span>
+          <b class="stat-value" id="nPastas">0</b>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Stored on Telegram</span>
+          <b class="stat-value" id="nUso">0 B</b>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Storage limit</span>
+          <b class="stat-value">Unlimited</b>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head-row">
+          <h2>Active transfers</h2>
+          <button type="button" class="btn-secondary btn-sm" id="btBackupActivity">Back up index</button>
+        </div>
+        <div id="atividade" class="stack-sm">
+          <p class="empty-msg">No active transfers right now.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head-row">
+          <h2>Activity log</h2>
+          <span class="muted" id="nomeCanal">TeleToDrive</span>
+        </div>
+        <pre id="log" class="log-box"></pre>
+      </div>
+    </section>
+
+    <!-- ==================== SETTINGS ==================== -->
+    <section id="telaSettings" class="view oculto">
+      <div class="view-head">
+        <h1>Settings</h1>
+        <p class="muted">Install the app, manage encryption, and update your Telegram API credentials.</p>
+      </div>
+
+      <div class="card" id="cardInstallSettings">
+        <div class="card-head-row">
+          <div>
+            <h2>Install TeleToDrive</h2>
+            <p class="muted" id="installStatusText">Add TeleToDrive to your home screen for a full-screen mobile experience.</p>
+          </div>
+          <button type="button" class="btn-primary btn-sm" id="btInstallSettings">Install app</button>
+        </div>
+      </div>
+
+      <div class="grid-two">
+        <div class="card">
+          <div class="card-head">
+            <h2>File encryption (AES-256)</h2>
+            <p class="muted">Optional end-to-end encryption before files leave for Telegram. Only readable inside TeleToDrive with your password.</p>
+          </div>
+          <p class="hint" id="cifraStatus">Off.</p>
+
+          <div id="cifraNova" class="stack-sm oculto">
+            <label class="field">
+              <span>New encryption password (6+ chars)</span>
+              <input type="password" id="cifraSenha1" autocomplete="new-password">
+            </label>
+            <label class="field">
+              <span>Repeat password</span>
+              <input type="password" id="cifraSenha2" autocomplete="new-password">
+            </label>
+            <button type="button" class="btn-primary" id="btCifraLigar">Turn on encryption</button>
+          </div>
+
+          <div id="cifraDesbloq" class="stack-sm oculto">
+            <label class="field">
+              <span>Encryption password</span>
+              <input type="password" id="cifraSenhaDesbloq" autocomplete="off">
+            </label>
+            <button type="button" class="btn-primary" id="btCifraDesbloq">Unlock encrypted files</button>
+          </div>
+
+          <div id="cifraAtiva" class="stack-sm oculto">
+            <label class="toggle-row">
+              <span>Encrypt future uploads</span>
+              <input type="checkbox" id="optCifrar">
+            </label>
+            <details class="expander">
+              <summary>Change encryption password</summary>
+              <div class="stack-sm">
+                <label class="field"><span>Current password</span><input type="password" id="cifraAtual" autocomplete="off"></label>
+                <label class="field"><span>New password</span><input type="password" id="cifraNova1" autocomplete="new-password"></label>
+                <label class="field"><span>Repeat new password</span><input type="password" id="cifraNova2" autocomplete="new-password"></label>
+                <button type="button" class="btn-secondary" id="btCifraTrocar">Update password</button>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Telegram API key</h2>
+            <p class="muted" id="chaveStatus">Configure your own api_id and api_hash from my.telegram.org.</p>
+          </div>
+          <details class="expander" id="chaveDetalhes">
+            <summary>Update api_id and api_hash</summary>
+            <div class="stack-sm">
+              <label class="field"><span>API ID</span><input id="apiId" inputmode="numeric" placeholder="12345678" autocomplete="off"></label>
+              <label class="field"><span>API Hash</span><input id="apiHash" type="password" placeholder="32 hex characters" autocomplete="off"></label>
+              <p class="hint">Changing your API key signs you out so you can re-authenticate cleanly.</p>
+              <div class="btn-row">
+                <button type="button" class="btn-primary" id="btSalvarChave">Save API key</button>
+                <button type="button" class="btn-secondary oculto" id="btLimparChave">Reset key</button>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <div class="grid-two">
+        <div class="card">
+          <h2>Cache &amp; previews</h2>
+          <p class="muted" id="infoPrevias">Fast thumbnail and video header caching.</p>
+          <label class="field">
+            <span>Maximum preview cache</span>
+            <select id="optPrevias">
+              <option value="0">Off</option>
+              <option value="256">256 MB</option>
+              <option value="512">512 MB</option>
+              <option value="1024">1 GB</option>
+              <option value="2048">2 GB</option>
+              <option value="5120">5 GB</option>
+            </select>
+          </label>
+          <div class="btn-row">
+            <button type="button" class="btn-primary" id="btSalvarOpc">Save</button>
+            <button type="button" class="btn-secondary" id="btLimparPrevias">Clear cache</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Account</h2>
+          <p class="muted" id="settingsUserSummary">Signed in with Telegram.</p>
+          <p class="hint">Package: <span class="mono">com.teletodrive.app</span> · Version <span class="mono" id="versaoApp">1.0.0</span></p>
+          <div class="btn-row">
+            <button type="button" class="btn-secondary" id="btBackup">Save index to Telegram</button>
+            <button type="button" class="btn-danger" id="btSair">Sign out</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Developer Section -->
+      <div class="card dev-card" id="cardDeveloper">
+        <div class="dev-card-body">
+          <div class="dev-avatar" aria-hidden="true">MO</div>
+          <div class="dev-info">
+            <span class="dev-label">Developer</span>
+            <h2 class="dev-name">Muhammed Omor</h2>
+            <p class="muted">Creator of TeleToDrive (<span class="mono">com.teletodrive.app</span>) — Mobile &amp; Cloud Storage Experience.</p>
+          </div>
+        </div>
+        <div class="btn-row">
+          <a class="btn-primary dev-portfolio-btn" id="btDevPortfolio" href="https://omor.is-a.dev" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            <span>Developer Portfolio</span>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg>
+          </a>
+          <button type="button" class="btn-secondary oculto" id="btNativeServerSettings">Android server URL</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Navigation Bar -->
+  <nav class="bottom-nav oculto" id="bottomNav" aria-label="Mobile navigation">
+    <button type="button" class="tab-btn ativo" data-tela="files">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+      <span>Files</span>
+    </button>
+    <button type="button" class="tab-btn" data-tela="sync">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+      <span>Sync</span>
+    </button>
+    <button type="button" class="tab-btn" data-tela="activity">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>
+      <span>Activity</span>
+    </button>
+    <button type="button" class="tab-btn" data-tela="settings">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+      <span>Settings</span>
+    </button>
+  </nav>
+
+  <!-- ==================== MODALS & BOTTOM SHEETS ==================== -->
+  <div class="sheet-backdrop oculto" id="sheetBackdrop">
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <h3 id="sheetTitle"></h3>
+        <button type="button" class="icon-btn" id="sheetClose" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="sheet-body" id="sheetBody"></div>
+      <div class="sheet-footer oculto" id="sheetFooter"></div>
+    </div>
+  </div>
+
+  <!-- File Preview Modal -->
+  <div class="preview-backdrop oculto" id="previewBackdrop" role="dialog" aria-modal="true" aria-labelledby="previewTitle">
+    <div class="preview-bar">
+      <button type="button" class="icon-btn" id="previewClose" aria-label="Close preview">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+      </button>
+      <div class="preview-meta">
+        <b id="previewTitle"></b>
+        <small id="previewSub"></small>
+      </div>
+      <div class="preview-actions">
+        <button type="button" class="icon-btn oculto" id="previewShare" aria-label="Share file">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/></svg>
+        </button>
+        <a class="icon-btn" id="previewDownload" download aria-label="Download file">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+        </a>
+        <button type="button" class="icon-btn" id="previewMore" aria-label="File actions">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+        </button>
       </div>
     </div>
-    <div class="cartao">
-      <h2>Telegram app key</h2>
-      <p class="dica" id="chaveIntro">Tele2Drive talks to Telegram with an app key (api_id and api_hash) registered at my.telegram.org.</p>
-      <p class="dica" id="chaveStatus"></p>
-      <details class="avancado" id="chaveDetalhes">
-        <summary>Use my own api_id and api_hash</summary>
-        <div class="linha">
-          <label>api_id<input id="apiId" inputmode="numeric" placeholder="1234567" autocomplete="off"></label>
-          <label>api_hash<input id="apiHash" type="password" placeholder="32 hex characters" autocomplete="off"></label>
-        </div>
-        <p class="dica">Get them at my.telegram.org → API development tools. Keep api_hash private: it is never shown again after saving. Changing the key signs you out.</p>
-        <div class="acoes">
-          <button class="prim" id="btSalvarChave">Save key</button>
-          <button class="sec" id="btLimparChave">Use the built-in key</button>
-        </div>
-      </details>
-    </div>
-    <div class="cartao">
-      <h2>Account and data</h2>
-      <p class="dica">Files are stored in the private channel <b id="nomeCanal">Tele2Drive</b>. The index (names and folders) is also saved in the channel, pinned.</p>
-      <div class="acoes">
-        <button class="sec" id="btBackup">Save index to Telegram now</button>
-        <button class="sec" id="btDados">Open data folder</button>
-        <button class="sec" id="btChecarAtualizacao">Check for updates</button>
-        <button class="perigo" id="btSair">Sign out</button>
-      </div>
-    </div>
-  </section>
+    <div class="preview-stage" id="previewStage"></div>
+  </div>
 
-  <section id="telaRegistro" class="tela oculto">
-    <h1>Log</h1>
-    <pre id="log" class="log"></pre>
-  </section>
+  <div id="toast" class="toast oculto" role="status" aria-live="polite"></div>
 
-  <div id="toast" class="toast oculto"></div>
-</main>
-
-<footer class="rodape">
-  <span>Modified by <b>dimzfrantic</b> · Based on Xerife TeleDisco</span>
-  <span id="versaoApp">v0.11.1</span>
-</footer>
-<script type="module" src="app.js"></script>
+  <script src="web-api.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>

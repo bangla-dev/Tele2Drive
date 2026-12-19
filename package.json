@@ -1,13 +1,17 @@
 {
-  "name": "tele2drive",
-  "version": "0.11.1",
-  "description": "Tele2Drive - use Telegram as an unlimited drive on Windows",
+  "name": "teletodrive",
+  "version": "1.0.0",
+  "description": "TeleToDrive — private mobile cloud drive powered by your own Telegram account and API key",
   "main": "main.js",
-  "author": "dimzfrantic",
+  "author": "TeleToDrive",
   "license": "SEE LICENSE IN LICENSE",
   "private": true,
   "scripts": {
-    "start": "electron .",
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node --check server.js && node --check renderer/web-api.js && node --check renderer/app.js && node --check renderer/sw.js && node --check src/engine.js && node --check src/mount.js && node --check src/telegram.js && node --check src/webdav.js",
+    "lint": "node --check server.js && node --check renderer/web-api.js && node --check renderer/app.js && node --check renderer/sw.js && node --check src/engine.js && node --check src/mount.js && node --check src/miniaturas.js && node --check src/telegram.js && node --check src/webdav.js",
+    "electron": "electron .",
     "test": "node test/test-envio-cifra.js && node test/test-sync.js && node test/test-pastas.js && node test/test-login-cache.js && node test/test-icones.js && node test/test-parent-folder.js && node test/test-atualizacao.js && node test/test-drive.js",
     "test:ui": "electron build/verify-login-flow.js && electron build/verify-update-banner.js",
     "dist": "npm run dist:personal && npm run dist:public",
@@ -16,8 +20,8 @@
     "dist:public": "node build/limpar-dist.js && electron-builder --win nsis portable --config build/public.config.js && node build/limpar-dist.js && node build/limpar.js"
   },
   "build": {
-    "appId": "com.dimzfrantic.tele2drive",
-    "productName": "Tele2Drive",
+    "appId": "com.teletodrive.app",
+    "productName": "TeleToDrive",
     "copyright": "Modified by dimzfrantic - based on Xerife TeleDisco by Xerife Tech",
     "files": [
       "main.js",
@@ -65,6 +69,7 @@
   },
   "dependencies": {
     "big-integer": "^1.6.52",
+    "express": "^5.3.0",
     "qrcode": "^1.5.4",
     "telegram": "^2.26.22"
   },

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TeleToDrive</string>
+    <string name="offline_title">Unable to connect</string>
+    <string name="offline_desc_default">Check your internet connection or server URL and try again.</string>
+    <string name="offline_desc">Could not load TeleToDrive (%1$s). Check your connection or update the server URL.</string>
+    <string name="retry">Retry</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+    <string name="reset_default">Default</string>
+    <string name="server_url_title">Server URL</string>
+    <string name="server_url_desc">Enter your TeleToDrive HTTPS backend address.</string>
+    <string name="server_url_hint">https://your-teletodrive-server.app</string>
+    <string name="server_url_invalid">Please enter a valid https:// URL.</string>
+    <string name="file_picker_error">Could not open file picker on this device.</string>
+    <string name="browser_not_found">No browser app found to open this link.</string>
+    <string name="download_blocked">Only secure https:// downloads are allowed.</string>
+    <string name="downloading_from">Downloading via %1$s</string>
+    <string name="download_started">Downloading %1$s</string>
+    <string name="download_failed">Download could not be started.</string>
+    <string name="developer_title">Developer</string>
+    <string name="developer_button_short">Developer · Muhammed Omor</string>
+    <string name="developer_details">%1$s\nPackage: %2$s\nPortfolio: %3$s</string>
+    <string name="open_portfolio">Open Portfolio</string>
+</resources>

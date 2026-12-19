@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ttd_bg">#0B111A</color>
+    <color name="ttd_surface">#121C29</color>
+    <color name="ttd_accent">#2AABEE</color>
+    <color name="ttd_text">#EEF4FB</color>
+    <color name="ttd_muted">#8EA3BA</color>
+</resources>

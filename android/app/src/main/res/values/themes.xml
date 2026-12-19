@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.TeleToDrive" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/ttd_accent</item>
+        <item name="colorSurface">@color/ttd_surface</item>
+        <item name="android:colorBackground">@color/ttd_bg</item>
+        <item name="android:windowBackground">@color/ttd_bg</item>
+        <item name="android:statusBarColor">@color/ttd_bg</item>
+        <item name="android:navigationBarColor">@color/ttd_bg</item>
+    </style>
+</resources>

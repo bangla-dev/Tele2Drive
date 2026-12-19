@@ -104,6 +104,7 @@ class Engine {
    */
   _atividadeVisivel() {
     if (!this.server) return [];
+    if (process.platform !== 'win32') return [...this.server.active.values()];
     const mini = this.miniaturas.atual ? this.miniaturas.atual.split('/').pop() : null;
     return [...this.server.active.values()].filter((a) => a.type !== 'baixando' || (a.name !== mini && a.done >= 8 * 1024 * 1024));
   }
@@ -215,6 +216,8 @@ class Engine {
     const hash = String(apiHash || '').trim().toLowerCase();
     if (!/^\d{5,12}$/.test(id)) throw new Error('api_id must be 5 to 12 digits.');
     if (!/^[0-9a-f]{32}$/.test(hash)) throw new Error('api_hash must be 32 hexadecimal characters (0-9, a-f).');
+    this.cancelQr();
+    this.pararReconexao();
     const mudou = String(this.config.apiId || '') !== id || String(this.config.apiHash || '') !== hash;
     this.config.apiId = id;
     this.config.apiHash = hash;
@@ -354,7 +357,7 @@ class Engine {
     const ch = await comTempo(this.tg.ensureChannel(this.config.channel), 60000);
     if (ch.created) this.log('Private channel created:', ch.title);
     else this.log('Using channel:', ch.title || this.config.channel?.title);
-    this.config.channel = { id: ch.id, hash: ch.hash, title: ch.title || this.config.channel?.title || 'Tele2Drive' };
+    this.config.channel = { id: ch.id, hash: ch.hash, title: ch.title || this.config.channel?.title || 'TeleToDrive' };
     this.saveConfig(this.config);
     await this._loadIndex(ch.created);
     this._carregarChave();
@@ -605,11 +608,11 @@ class Engine {
       const pref = this.config.letter || 'T';
       if (!livres.includes(pref) && livres.length) { this.config.letter = livres.includes('T') ? 'T' : livres[livres.length - 1]; this.saveConfig(this.config); }
     }
-    const r = await this.mounter.mount({ letter: this.config.letter || 'T', port: this.server.port, token: this.token, label: 'Tele2Drive', cacheSizeGB: this.config.cacheSizeGB, comCache: this.config.modoEnvio === 'cache' });
+    const r = await this.mounter.mount({ letter: this.config.letter || 'T', port: this.server.port, token: this.token, label: 'TeleToDrive', cacheSizeGB: this.config.cacheSizeGB, comCache: this.config.modoEnvio === 'cache' });
     this.status = 'montado';
     if (r.mode === 'rclone' && this.config.miniaturas !== false) this.miniaturas.iniciar();
     this._limparDisco(r.mode === 'rclone' && this.config.modoEnvio === 'cache');
-    this.log(`Drive ${r.letter}: mounted (${r.mode === 'rclone' ? 'full mode' : 'native mode'}).`);
+    this.log(r.mode === 'web' ? 'Drive ready (mobile & web mode).' : `Drive ${r.letter}: mounted (${r.mode === 'rclone' ? 'full mode' : 'native mode'}).`);
     this._emit();
     return this.state();
   }
